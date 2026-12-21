@@ -93,7 +93,7 @@ button{cursor:pointer}
 #crumb{flex:1 1 100%;font-size:14px;color:var(--mute);display:flex;gap:6px;flex-wrap:wrap}
 #crumb button{background:none;border:0;padding:0;color:var(--accHi);text-decoration:underline;text-underline-offset:3px}
 #q{flex:1 1 220px;height:44px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:0 14px;font-size:16px}
-#sort,#refresh,#cfgBtn,#acct{height:44px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:0 12px;font-size:15px}
+#sort,#refresh,#cfgBtn,#acct,#offBtn{height:44px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:0 12px;font-size:15px}
 #status{max-width:980px;margin:0 auto;padding:4px 20px;font-size:14px;color:var(--mute);min-height:24px}
 #status.err{color:var(--accHi)}
 #list{max-width:980px;margin:0 auto 60px;padding:0 20px;list-style:none}
@@ -137,6 +137,8 @@ button{cursor:pointer}
 #list .st{font-size:12px;color:var(--mute);text-align:end;white-space:nowrap}
 #list .st.on{color:var(--accHi);font-weight:600}
 #list li.done .t{color:var(--mute)}
+#list li.sv .t small::after{content:' · 저장됨'}
+#offBtn.run{border-color:var(--accHi);color:var(--accHi)}
 #list li.folder .t::before{content:"";display:inline-block;width:14px;height:11px;border:2px solid var(--mute);border-radius:2px;margin-inline-end:8px;vertical-align:-1px}
 .skel{height:56px;border-bottom:1px solid var(--line);background:linear-gradient(90deg,transparent,light-dark(#0000000a,#ffffff0a),transparent) 0 0/200% 100%;animation:sk 1.2s infinite}
 @keyframes sk{to{background-position:-200% 0}}
@@ -166,6 +168,7 @@ button{cursor:pointer}
     <select id="flt" aria-label="읽음 필터"><option value="">전체</option><option value="unread">안 읽음</option><option value="reading">읽는 중</option><option value="done">다 읽음</option></select>
     <button id="dens" aria-pressed="false" title="한 화면에 더 많이 보기">촘촘</button>
     <button id="refresh" title="Drive에서 다시 불러오기">새로고침</button>
+    <button id="offBtn" title="이 서가의 회차를 기기에 저장해 로그인·인터넷 없이 읽기">오프라인 저장</button>
     <button id="cfgBtn" title="작품 폴더 바꾸기">작품</button>
     <button id="acct" title="계정"></button>
     <div id="jump" class="hide" role="navigation" aria-label="구간 이동"></div>
@@ -342,12 +345,12 @@ let shelves=[], items=[], cur=null, curList=[];
 
 /* ---- 로컬 API ---- */
 const q=o=>Object.entries(o).filter(([,v])=>v!=null&&v!=='').map(([k,v])=>k+'='+encodeURIComponent(v)).join('&');
-async function api(p,o){
+async function api(p,o,quiet){
   let r;try{r=await fetch(p+'?'+q(o||{}))}catch(e){throw{code:'server_down'}}
   const j=await r.json().catch(()=>({error:'bad_response'}));
-  if(j.error==='login_required'&&p!=='/api/login')showLogin('로그인이 만료됨. 다시 로그인.');
+  if(j.error==='login_required'&&p!=='/api/login'&&!quiet)showLogin('로그인이 만료됨. 다시 로그인.');
   if(!r.ok||j.error)throw{code:j.error||'http_'+r.status,message:j.message};
-  if(j.needLogin){$('net').textContent='· 로그인 만료 — 눌러서 다시 로그인';$('net').style.cssText='cursor:pointer;text-decoration:underline';$('net').onclick=()=>showLogin('')}
+  if(j.needLogin){$('net').textContent='· 로그인 만료 — 화면을 한 번 누르면 갱신';$('net').style.cssText='cursor:pointer;text-decoration:underline';$('net').onclick=null}
   else if(j.offline)$('net').textContent='· 오프라인(저장본 표시)';else if(!j.cached){$('net').textContent='';$('net').onclick=null;$('net').style.cssText=''}
   return j;
 }
@@ -456,7 +459,7 @@ async function openShelf(fresh){
     curList=items.filter(f=>!f.dir).sort(cmpNo);
     const n=curList.length,lastMod=curList.reduce((a,f)=>f.mod>a?f.mod:a,'');
     $('bookMeta').textContent=`${here.name} · ${n}편`+(lastMod?` · 최근 수정 ${fmtDate(lastMod)}`:'');
-    status('');drawList();
+    status('');drawList();refreshSaved();
   }catch(e){$('list').innerHTML='';status(errText(e),1)}
 }
 const SEC=50;
@@ -471,7 +474,7 @@ function drawList(){
     if(f.dir)return `<li class="folder"><button data-dir="${esc(f.id)}"><span class="no"></span><span class="t">${esc(f.title)}</span><span class="st">폴더</span></button></li>`;
     const p=prog[f.id],done=p&&p.p>=.97,st=done?'읽음':p&&p.p>=.01?Math.round(p.p*100)+'%':'';
     const newer=p&&f.mod&&p.t&&new Date(f.mod).getTime()>p.t&&done?' · 수정됨':'';
-    return `<li class="${done?'done':''}"><button data-id="${esc(f.id)}" title="${esc(f.i.t)}"><span class="no">${esc(f.i.code?'#'+f.i.code:'')}</span><span class="t" ${f.i.ja?'lang="ja"':''}>${esc(f.i.t)}<small>${esc([f.i.ed,fmtDate(f.mod)].filter(Boolean).join(' · '))}</small></span><span class="st ${p&&!done&&p.p>=.01?'on':''}">${esc(st+newer)}</span></button></li>`;
+    return `<li class="${done?'done':''}${savedIds.has(f.id)?' sv':''}"><button data-id="${esc(f.id)}" title="${esc(f.i.t)}"><span class="no">${esc(f.i.code?'#'+f.i.code:'')}</span><span class="t" ${f.i.ja?'lang="ja"':''}>${esc(f.i.t)}<small>${esc([f.i.ed,fmtDate(f.mod)].filter(Boolean).join(' · '))}</small></span><span class="st ${p&&!done&&p.p>=.01?'on':''}">${esc(st+newer)}</span></button></li>`;
   };
   const secs=[];let html=dirs.map(row).join('');
   if(docs.length>SEC*1.4){
@@ -581,7 +584,7 @@ async function openDoc(id,fromList){
     const r=prog[f.id].p;
     requestAnimationFrame(()=>{setRatio(r>0.01&&r<.97?r:0);ready=true;progress()});
     const nx=curList[curList.findIndex(x=>x.id===f.id)+1];
-    if(nx)setTimeout(()=>{if(cur===f)api('/api/doc',{id:nx.id,mod:nx.mod,mime:nx.mime}).catch(()=>{})},2500);
+    setTimeout(async()=>{const i=curList.findIndex(x=>x.id===f.id);for(const n of curList.slice(i+1,i+6)){if(cur!==f)break;try{await api('/api/doc',{id:n.id,mod:n.mod,mime:n.mime},1);savedIds.add(n.id)}catch{break}}},2500);
   }catch(e){
     if(seq!==loadSeq)return;
     art.innerHTML=`<p class="msg">${esc(errText(e))}${f.url&&/^https:\/\//.test(f.url)?`<br><br><a href="${esc(f.url)}" target="_blank" rel="noopener">Google 문서에서 열기</a>`:''}</p>`;
@@ -655,6 +658,23 @@ function startAuto(){
 function stopAuto(){autoOn=false;cancelAnimationFrame(autoRaf);clearInterval(autoT);drawAuto()}
 const step=d=>{const i=curList.findIndex(x=>x.id===cur?.id),n=curList[i+d];if(n)openDoc(n.id)};
 
+/* ---- 오프라인 저장 ---- */
+let savedIds=new Set(),offRun=null;
+async function refreshSaved(){try{const j=await api('/api/cached',{},1);savedIds=new Set(j.ids||[])}catch{}drawOffBtn();
+  $('list').querySelectorAll('button[data-id]').forEach(b=>b.closest('li').classList.toggle('sv',savedIds.has(b.dataset.id)))}
+function drawOffBtn(){if(offRun)return;const n=curList.filter(f=>savedIds.has(f.id)).length;$('offBtn').textContent=n&&n>=curList.length?'오프라인 저장됨':n?`오프라인 저장 ${n}/${curList.length}`:'오프라인 저장';$('offBtn').classList.remove('run')}
+async function saveShelf(){
+  if(offRun){offRun.stop=true;return}
+  const all=curList.slice(),todo=all.filter(f=>!savedIds.has(f.id)),run=offRun={stop:false};let done=all.length-todo.length,fail=0,err=null;
+  $('offBtn').classList.add('run');
+  const show=()=>{$('offBtn').textContent=`저장 중 ${done}/${all.length} · 멈춤`};show();
+  const work=async()=>{while(todo.length&&!run.stop&&!err){const f=todo.shift();try{await api('/api/doc',{id:f.id,mod:f.mod,mime:f.mime},1);savedIds.add(f.id);done++}catch(e){if(['login_required','offline','server_down'].includes(e.code))err=e;else fail++}show()}};
+  await Promise.all([work(),work(),work()]);
+  offRun=null;drawList();drawOffBtn();
+  status(err?(err.code==='login_required'?'로그인이 만료돼 저장을 멈춤. 화면을 한 번 누른 뒤 다시 저장을 누르면 이어서 받음.':errText(err)):run.stop?`저장을 멈춤 · ${done}/${all.length}`:`오프라인 저장 완료 · ${done}편`+(fail?` (읽을 수 없는 파일 ${fail}개)`:''),!!err);
+}
+addEventListener('nv:token',()=>{$('net').textContent='';$('net').style.cssText='';if(!$('lib').classList.contains('hide')&&path.length)openShelf()});
+
 /* ---- 이벤트 ---- */
 addEventListener('scroll',onScroll,{passive:true});
 $('shelves').onclick=e=>{
@@ -703,6 +723,7 @@ $('fabTop').onclick=()=>scrollTo({top:0});
 $('fabCur').onclick=()=>{const t=curTarget(),b=t&&[...$('list').querySelectorAll('button[data-id]')].find(x=>x.dataset.id===t);if(b)flash(b);else if($('flt').value){$('flt').value='';ls.set('flt','');drawList();$('fabCur').click()}};
 addEventListener('scroll',libScroll,{passive:true});$('sort').onchange=()=>{ls.set('sort',$('sort').value);drawList()};
 $('refresh').onclick=()=>loadRoot(true);
+$('offBtn').onclick=saveShelf;
 $('cont').onclick=resume;
 $('rSeek').addEventListener('input',e=>{seekAt=Date.now();if(cur)setRatio(e.target.value/1000)});
 $('rSeek').addEventListener('change',e=>e.target.blur());

@@ -64,8 +64,26 @@
   }
   const hasToken = () => tok && tok.token && Date.now() < tok.exp;
 
+  /* 토큰 자동 갱신: 만료 10분 전부터, 사용자가 화면을 누르는 순간 조용히 새 토큰을 받는다.
+     (브라우저는 사용자 동작 없이 로그인 창을 막으므로 클릭·키 입력 순간에 한다) */
+  let renewing = false, lastTry = 0;
+  function maybeRenew(e) {
+    if (!account || renewing || !clientId) return;
+    const login = document.getElementById('login');
+    if (login && !login.classList.contains('hide')) return;          // 로그인 화면에서는 버튼이 처리
+    if (e && e.target && e.target.closest && e.target.closest('#login')) return;
+    const left = tok ? tok.exp - Date.now() : -1;
+    if (left > 10 * 60 * 1000 || Date.now() - lastTry < 60 * 1000) return;
+    if (!initClient()) return;
+    lastTry = Date.now(); renewing = true;
+    requestToken('').then(() => window.dispatchEvent(new Event('nv:token'))).catch(() => {}).finally(() => { renewing = false });
+  }
+  addEventListener('click', maybeRenew, true);
+  addEventListener('keydown', maybeRenew, true);
+
   async function login() {
-    await requestToken(account ? '' : 'select_account');
+    renewing = true;
+    try { await requestToken(account ? '' : 'select_account') } finally { renewing = false }
     const a = await gapi('about', { fields: 'user(displayName,emailAddress)' });
     const prev = account && account.email;
     account = { email: a.user.emailAddress, name: a.user.displayName };
@@ -173,6 +191,12 @@
       else if (w === 'search') { if (!(q.q || '').trim()) return { files: [] }; files = await query(`name contains '${esc(q.q.trim())}' and ${fq}`, 200) }
       else files = await query(`'${esc(w === 'root' ? 'root' : w)}' in parents and (mimeType = '${FOLDER}' or mimeType = '${SHORTCUT}') and trashed = false`, 500, 'name');
       return { files: files.map(norm).filter(f => f.mime === FOLDER) };
+    },
+    token: () => ({ valid: hasToken(), left: tok ? Math.max(0, tok.exp - Date.now()) : 0 }),
+    async cached() {
+      const pre = key('doc', '');
+      const keys = await tx('readonly', st => st.getAllKeys()).catch(() => []);
+      return { ids: (keys || []).filter(k => typeof k === 'string' && k.startsWith(pre)).map(k => k.slice(pre.length)) };
     },
     open(q) { if (/^https:\/\//.test(q.url || '')) window.open(q.url, '_blank', 'noopener'); return { ok: true } },
     state(q, init) {
