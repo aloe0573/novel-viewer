@@ -1,0 +1,17 @@
+{
+  "name": "소설 뷰어",
+  "short_name": "소설 뷰어",
+  "description": "Google Drive의 소설 원고를 회차별로 읽는 뷰어",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#13261f",
+  "theme_color": "#13261f",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
